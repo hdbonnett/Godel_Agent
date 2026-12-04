@@ -48,7 +48,10 @@ def action_environment_aware(agent: AgentBase):
                 elif name in ['logic']:
                     pass
                 else:
-                    summary.append(f"- {name} = {value}")
+                    text = str(value)
+                    if len(text) > 300:
+                        text = text[:300] + f"... [truncated, {len(text)} characters in total]"
+                    summary.append(f"- {name} = {text}")
         if len(summary) == 1:
             summary.append("- None")
         return summary
