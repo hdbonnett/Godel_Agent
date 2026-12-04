@@ -1,0 +1,6 @@
+.git
+.env
+src/key.env
+**/__pycache__
+output
+figures

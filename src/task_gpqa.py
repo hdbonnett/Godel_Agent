@@ -2,23 +2,22 @@ import random
 import string
 from collections import namedtuple
 from typing import List
-from openai import OpenAI
 from tqdm import tqdm
 from concurrent.futures import ThreadPoolExecutor
 import json
 import numpy as np
 import pandas as pd
 from wrap import wrap_solver
+import llm_config
 
 Example = namedtuple('Example', ['question', 'choice1', 'choice2', 'choice3', 'choice4', 'correct_index', 'domain'])
-client = OpenAI()
 threshold = 0.31
 last_test_acc = 0.
 
 def solver(agent, task: str):
     messages = [{"role": "user", "content": f"# Your Task:\n{task}"}]
     response = agent.action_call_json_format_llm(
-        model="gpt-4.1-mini", 
+        model=llm_config.SOLVER_MODEL, 
         messages=messages, 
         temperature=0.8, 
         num_of_response=1,

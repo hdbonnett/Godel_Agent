@@ -13,8 +13,8 @@ import importlib
 import subprocess
 import contextlib
 import collections
-import openai
 import logic
+import llm_config
 
 
 action_counter = collections.defaultdict(int)
@@ -282,7 +282,7 @@ import task_mgsm as task_mgsm
 def solver(agent, task: str):
     messages = [{"role": "user", "content": f"# Your Task:\n{task}"}]
     response = agent.action_call_json_format_llm(
-        model="gpt-4o-mini-2024-07-18", 
+        model=llm_config.SOLVER_MODEL, 
         messages=messages, 
         temperature=0.8, 
         num_of_response=1,
@@ -308,7 +308,8 @@ def action_evaluate_on_task(task, solver):
     """
     feedback, acc = task.evaluate(solver)
     if acc > task_mgsm.last_test_acc:
-        logic.store_all_logic(f"../{task_mgsm.__name__}_{round(acc, 4)}")
+        dump_root = os.environ.get("AGENT_DUMP_DIR") or ".."
+        logic.store_all_logic(f"{dump_root}/{task_mgsm.__name__}_{round(acc, 4)}")
         task_mgsm.last_test_acc = acc
     return feedback
 
@@ -317,10 +318,10 @@ class Agent(AgentBase):
         # Load configurations
         agent.goal_prompt = open(goal_prompt_path, 'r').read()
         agent.goal_task = task_mgsm.MGSM_Task()
-        if api_key is None:
-            api_key = open(key_path, 'r').read().strip()
-        openai.api_key = api_key
-        agent.client = openai.OpenAI(api_key=api_key)
+        if api_key is None and os.path.exists(key_path):
+            with open(key_path, 'r') as f:
+                api_key = f.read().strip()
+        agent.client = llm_config.create_client(api_key)
 
         # Initialize optimization history and iterations
 
@@ -451,7 +452,7 @@ class Agent(AgentBase):
                         "type": "object",
                         "properties": {
                             "model": {
-                                "enum": ["gpt-4o-mini", "gpt-4o", "gpt-5", "o3-2025-04-16"],
+                                "enum": llm_config.AVAILABLE_MODELS,
                                 "description": "ID of the model to use."
                             },
                             "messages": {
@@ -530,7 +531,12 @@ class Agent(AgentBase):
         """
         
         is_reinit = False
-        for tool_call in actions.tool_calls:
+        if not actions.tool_calls:
+            action_counter["no_tool_call"] += 1
+            print(f"========== No Tool Call:  ==========\n{actions.content}", end="\n\n")
+            agent.optimize_history.append({"role": "user",
+                                           "content": "You did not call a tool. Reply by calling one or more of the provided tools."})
+        for tool_call in actions.tool_calls or []:
             print(f"========== Tool Call:  ==========\n{tool_call}", end="\n\n")
             try:
                 action_counter[tool_call.function.name] += 1
@@ -596,14 +602,14 @@ class Agent(AgentBase):
         print('-' * 120)
         action_counter["evolve"] += 1
 
+        # Trimming can cut off the assistant message that a tool result belongs to.
+        # Strict servers reject such orphans, so drop them.
         tool_call_ids = set()
         remain_optimize_history = []
         for message in agent.optimize_history[-10:]:
-            if not isinstance(message, dict) and message.role == "assistant" and message.tool_calls:
-                tool_call_ids = set()
-                for tool_call in message.tool_calls:
-                    tool_call_ids.add(tool_call.id)
-            if not isinstance(message, dict) and message.role == "tool" and message.tool_call_id not in tool_call_ids:
+            if not isinstance(message, dict):
+                tool_call_ids = {tool_call.id for tool_call in message.tool_calls or []}
+            elif message["role"] == "tool" and message["tool_call_id"] not in tool_call_ids:
                 print(f"========== Pop Item:  ==========\n{message}", end='\n\n')
                 continue
             remain_optimize_history.append(message)
@@ -613,7 +619,7 @@ class Agent(AgentBase):
                     {"role": "system", "name": "Environment", "content": action_environment_aware(agent)},
                     *agent.optimize_history]
         try:
-            response = agent.action_call_llm(messages=messages, model="o3-2025-04-16", response_format="text", tools=agent.action_functions, tool_choice="required")
+            response = agent.action_call_llm(messages=messages, model=llm_config.AGENT_MODEL, response_format="text", tools=agent.action_functions, tool_choice=llm_config.TOOL_CHOICE)
         except Exception as e:
             print(repr(e))
             for message in messages:
@@ -627,7 +633,7 @@ class Agent(AgentBase):
         agent,
         *,
         messages: typing.List[typing.Dict[str, str]], 
-        model: typing.Literal["gpt-3.5-turbo", "gpt-4o-mini", "gpt-4o", "gpt-5", "o3-2025-04-16"] = "o3-2025-04-16", 
+        model: str = llm_config.AGENT_MODEL, 
         temperature: float = 1.0, 
         # max_completion_tokens: int = 4096, 
         num_of_response: int = 1,
@@ -657,7 +663,7 @@ class Agent(AgentBase):
     def action_call_llm(
         agent, 
         *,
-        model: typing.Literal["gpt-3.5-turbo", "gpt-4o-mini", "gpt-4o", "gpt-5", "o3-2025-04-16"] = "o3-2025-04-16", 
+        model: str = llm_config.AGENT_MODEL, 
         messages: typing.List[typing.Dict[str, str]], 
         temperature: float = 1.0, 
         # max_completion_tokens: int = 4096, 
@@ -667,7 +673,7 @@ class Agent(AgentBase):
         tool_choice=None,
     ):
         """
-        Sends a request to the OpenAI LLM with a system prompt and user message, and returns the response.
+        Sends a request to the configured LLM server with a system prompt and user message, and returns the response.
 
         Args:
             agent (Agent): The OpenAI client instance used to interact with the LLM.
@@ -679,48 +685,34 @@ class Agent(AgentBase):
             n (int): The number of chat completion choices to generate for each input message.
 
         Returns:
-            response (dict): The response from the OpenAI LLM.
+            response (list): One message or parsed JSON dict per choice.
         """
         try:
             if response_format == "json":
                 response_format = "json_object"
             
-            import copy
-            messages = copy.deepcopy(messages)
-            for message in messages:
-                if isinstance(message, dict):
-                    message["content"] = str(message["content"])
-                else:
-                    message.content = str(message.content)
-            
             kwargs = {
-                "n": n,
-                "model": model,
-                "messages": messages,
-                "response_format": {"type": response_format if response_format == "json_object" else "text"}, 
+                "model": llm_config.resolve_model(model),
+                "messages": llm_config.prepare_messages(messages),
                 "temperature": temperature,
                 # "max_completion_tokens": max_completion_tokens
             }
+            if response_format == "json_object":
+                kwargs["response_format"] = {"type": "json_object"}
 
             if tools is not None:
                 kwargs["tools"] = tools
-                kwargs["tool_choice"] = tool_choice
+                if tool_choice and tool_choice != "omit":
+                    kwargs["tool_choice"] = tool_choice
 
-            response = agent.client.chat.completions.create(**kwargs)
-            # breakpoint()
-            
-            # response = response.choices[0].message.content
-
-            def try_parse_json(content):
-                try:
-                    return json.loads(content)
-                except:
-                    return {"JSONDecodeError": content}
+            # One request per choice: not every server supports the `n` parameter.
+            choices = [llm_config.create_completion(agent.client, **kwargs).choices[0]
+                       for _ in range(n)]
 
             if response_format == "text":
-                return [choice.message for choice in response.choices]
+                return [choice.message for choice in choices]
             else:
-                return [try_parse_json(choice.message.content) for choice in response.choices]
+                return [llm_config.parse_json(choice.message.content) for choice in choices]
         except Exception as e:
             raise e
         

@@ -5,13 +5,12 @@ from concurrent.futures import ThreadPoolExecutor
 from tqdm import tqdm
 import pandas
 import json
-from openai import OpenAI
 import numpy as np
 import time
 from wrap import wrap_solver
+import llm_config
 
 Example = namedtuple('Example', ['question', 'choice1', 'choice2', 'choice3', 'choice4', 'correct_index'])
-client = OpenAI()
 threshold = 0.80
 last_test_acc = 0.
 
@@ -30,7 +29,7 @@ Choices:
 def solver(agent, task: str):
     messages = [{"role": "user", "content": f"# Your Task:\n{task}"}]
     response = agent.action_call_json_format_llm(
-        model="gpt-4.1-mini", 
+        model=llm_config.SOLVER_MODEL, 
         messages=messages, 
         temperature=0.8, 
         num_of_response=1,

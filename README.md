@@ -54,11 +54,34 @@
   - `task_*.py`: Evaluation scripts for each task/environment. (adapted from [ADAS](https://github.com/ShengranHu/ADAS))
   - `logic.py`: Stores the generated agent code.
   - `wrap.py`: Used for debugging.
+  - `llm_config.py`: LLM server settings and request handling.
+  - `check_llm.py`: Checks the connection, JSON replies and tool calling.
   - `goal_prompt.md`: Contains the goal prompt for the agent.
 
 ## Configuration
 
-Make sure to configure your OpenAI API key in the `key.env` file before running the code.
+The agent talks to any OpenAI-compatible server (Ollama, LM Studio, vLLM, llama.cpp server). The default is a local Ollama running `qwen3.8:latest`. Settings are environment variables, listed in [.env.example](.env.example). The agent model must support tool calling.
+
+## Running with Docker and Ollama
+
+1. Give Ollama a larger context window. Its default can be as small as 4k tokens, which silently truncates the agent's prompt. Set `OLLAMA_CONTEXT_LENGTH=32768` (or higher) for the Ollama server and restart it. The desktop app also has a context length setting.
+
+2. On Linux only, make Ollama reachable from containers. It listens on `127.0.0.1` by default, so set `OLLAMA_HOST` to the Docker bridge address (usually `172.17.0.1:11434`) or to `0.0.0.0:11434` behind a firewall. Ollama has no authentication, so do not expose it to untrusted networks.
+
+3. Configure, check the connection, then run:
+   ```bash
+   cp .env.example .env      # set LLM_MODEL to a name from `ollama list`
+   docker compose build
+   docker compose run --rm godel-agent python src/check_llm.py
+   docker compose run --rm godel-agent
+   ```
+   On Linux, create the output folders first so the container user (UID 1000) can write to them: `mkdir -p output/agent output/results`.
+
+Improved agent code is saved to `output/agent/`, and test results to `output/results/`. Rebuild after editing the source.
+
+**Safety:** the agent runs code and shell commands that the model writes. Run it in the container, and do not mount directories or pass in secrets that you would not want it to change or read. The container still has network access.
+
+To run without Docker, set `LLM_BASE_URL=http://localhost:11434/v1` (the default) and run `python src/main.py` from the repository root.
 
 ## Development Tips
 

@@ -3,18 +3,17 @@ import random
 import time
 import string
 from tqdm import tqdm
-from openai import OpenAI
 from collections import namedtuple
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from wrap import wrap_solver
+import llm_config
 
 Example = namedtuple('Example', ['question', 'choice1', 'choice2', 'choice3', 'choice4', 'correct_index'])
 threshold = 0.94
 last_test_acc = 0.
 
-client = OpenAI(api_key=open("src/key.env", "r").read().strip())
 LANG_TO_INSTRUCTIONS = {
     "en": """Solve this math problem.
 
@@ -58,7 +57,7 @@ ALL_LANGUAGES = ["bn", "de", "en", "es", "fr", "ja", "ru", "sw", "te", "th", "zh
 def solver(agent, task: str):
     messages = [{"role": "user", "content": f"# Your Task:\n{task}"}]
     response = agent.action_call_json_format_llm(
-        model="gpt-4.1-mini", 
+        model=llm_config.SOLVER_MODEL, 
         messages=messages, 
         temperature=0.8, 
         num_of_response=1,
