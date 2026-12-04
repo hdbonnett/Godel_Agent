@@ -1,4 +1,5 @@
 import json
+import os
 import random
 import time
 import string
@@ -53,6 +54,8 @@ LANG_TO_INSTRUCTIONS = {
 LANG_TO_FPATH = lambda lang: f"datasets/mgsm/mgsm_{lang}.tsv"
 
 ALL_LANGUAGES = ["bn", "de", "en", "es", "fr", "ja", "ru", "sw", "te", "th", "zh"]
+# Comma-separated subset to run, e.g. MGSM_LANGUAGES=en. Empty = all languages.
+LANGUAGES = [lang.strip() for lang in os.environ.get("MGSM_LANGUAGES", "").split(",") if lang.strip()] or ALL_LANGUAGES
 
 def solver(agent, task: str):
     messages = [{"role": "user", "content": f"# Your Task:\n{task}"}]
@@ -177,9 +180,7 @@ def get_lang_examples(lang: str): #-> list[dict[str, str]]:
 
 def get_all_examples(): #-> list[dict[str, str]]:
     examples = []
-    for lang in ALL_LANGUAGES:
-        # if lang != "en":
-        #     continue
+    for lang in LANGUAGES:
         examples += get_lang_examples(lang)
     return examples
 

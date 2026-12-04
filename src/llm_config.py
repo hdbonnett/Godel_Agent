@@ -33,6 +33,8 @@ TOOL_CHOICE = _env("LLM_TOOL_CHOICE", "required")      # "omit" = don't send it
 _slots = threading.BoundedSemaphore(MAX_CONCURRENCY)
 _warned_models = set()
 
+CONTINUE_PROMPT = "Continue improving the solver, following the system instructions. Use the provided tools."
+
 
 def create_client(api_key=None):
     # Local servers ignore the key, but the client library requires one.
@@ -58,7 +60,9 @@ def resolve_model(model):
 def prepare_messages(messages):
     """
     Convert the history to plain dicts with a single leading system message.
-    Some chat templates reject a second system message.
+    Some chat templates reject a second system message, and some (e.g. Qwen)
+    reject a history with no user message, which happens once trimming has
+    dropped the first one.
     """
     system_parts, others = [], []
     for message in messages:
@@ -75,6 +79,8 @@ def prepare_messages(messages):
             if message.get(key):
                 clean[key] = message[key]
         others.append(clean)
+    if not any(message["role"] == "user" for message in others):
+        others.insert(0, {"role": "user", "content": CONTINUE_PROMPT})
     if system_parts:
         others.insert(0, {"role": "system", "content": "\n\n".join(system_parts)})
     return others

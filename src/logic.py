@@ -22,6 +22,8 @@ def get_source_code(obj, obj_name):
         if inspect.isclass(obj):
             return f'class {obj_name}:\n' + "\n\n".join(f"{code}" for code in obj.__source__.values())
         return obj.__source__
+    elif not (inspect.isroutine(obj) or inspect.isclass(obj) or inspect.ismodule(obj)):
+        return f"{obj_name} = {obj!r}"  # a plain value, which has no source code
     else:
         return inspect.getsource(obj)
     

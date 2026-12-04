@@ -11,6 +11,7 @@ services:
       LLM_MAX_CONCURRENCY: ${LLM_MAX_CONCURRENCY:-2}
       LLM_REASONING_EFFORT: ${LLM_REASONING_EFFORT:-}
       LLM_TOOL_CHOICE: ${LLM_TOOL_CHOICE:-required}
+      MGSM_LANGUAGES: ${MGSM_LANGUAGES:-}
     extra_hosts:
       # Lets the container reach the host on Linux (built in on Docker Desktop).
       - "host.docker.internal:host-gateway"

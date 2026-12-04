@@ -77,6 +77,8 @@ The agent talks to any OpenAI-compatible server (Ollama, LM Studio, vLLM, llama.
    ```
    On Linux, create the output folders first so the container user (UID 1000) can write to them: `mkdir -p output/agent output/results`.
 
+To run the maths task in English only, set `MGSM_LANGUAGES=en` in `.env`.
+
 Improved agent code is saved to `output/agent/`, and test results to `output/results/`. Rebuild after editing the source.
 
 **Safety:** the agent runs code and shell commands that the model writes. Run it in the container, and do not mount directories or pass in secrets that you would not want it to change or read. The container still has network access.
