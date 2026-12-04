@@ -85,6 +85,10 @@ Improved agent code is saved to `output/agent/`, and test results to `output/res
 
 To run without Docker, set `LLM_BASE_URL=http://localhost:11434/v1` (the default) and run `python src/main.py` from the repository root.
 
+## Running on Google Colab
+
+[Open the notebook in Colab](https://colab.research.google.com/github/hdbonnett/Godel_Agent/blob/main/notebooks/Godel_Agent_Colab.ipynb). It runs Ollama inside the Colab VM, so no local server is needed.
+
 ## Development Tips
 
 1. When you want to add a new action, you need to:   
